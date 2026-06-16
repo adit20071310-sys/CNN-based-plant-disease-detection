@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>LeafScan — Plant Disease Detector</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+  <div class="grid-bg"></div>
+
+  <nav class="navbar">
+    <div class="nav-brand">
+      <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+        <path d="M11 2C11 2 5 6 5 12C5 15.3137 7.68629 18 11 18C14.3137 18 17 15.3137 17 12C17 6 11 2 11 2Z" fill="#4ade80"/>
+        <path d="M11 18V21M8 20H14" stroke="#4ade80" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+      <span>LeafScan<span class="brand-ai">AI</span></span>
+    </div>
+    <div class="nav-status">
+      <span class="status-dot"></span>
+      <span class="status-text">Model online · CNN v2.0</span>
+    </div>
+  </nav>
+
+  <main class="layout">
+
+    <div class="left-col">
+
+      <div class="eyebrow">PRECISION BOTANICAL DIAGNOSTICS</div>
+
+      <h1 class="hero-title">
+        Detect plant disease<br/>from a single leaf.
+      </h1>
+
+      <p class="hero-sub">
+        Upload a high-resolution leaf image. Our trained CNN model returns
+        the top three probable pathologies with confidence scores and a
+        tailored treatment protocol.
+      </p>
+
+      <form action="/predict" method="POST" enctype="multipart/form-data" id="uploadForm">
+
+        <div class="upload-box" id="uploadBox">
+          <div class="upload-default" id="uploadDefault">
+            <div class="upload-arrow">↑</div>
+            <p class="upload-hint">Drop leaf image or <span class="upload-link" id="browseLink">browse files</span></p>
+            <p class="upload-meta">JPG · PNG · JPEG — Max 10MB</p>
+          </div>
+          <div class="upload-preview" id="uploadPreview" style="display:none">
+            <div class="upload-arrow green">↑</div>
+            <p class="file-name" id="fileName">—</p>
+            <p class="file-size" id="fileSize">—</p>
+            <img id="thumbImg" src="" alt="preview"/>
+          </div>
+          <input type="file" name="image" id="fileInput" accept="image/*" required/>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn-run" id="analyzeBtn" disabled>
+            <span id="btnText">Run Diagnostic →</span>
+            <span id="btnLoader" style="display:none">Analyzing…</span>
+          </button>
+          <button type="button" class="btn-reset" id="resetBtn" style="display:none">Reset</button>
+        </div>
+
+      </form>
+
+      {% if error %}
+      <div class="error-box">⚠ {{ error }}</div>
+      {% endif %}
+
+      <div class="stats-row">
+        <div class="stat">
+          <div class="stat-num">8+</div>
+          <div class="stat-lbl">Disease classes</div>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat">
+          <div class="stat-num">Top-3</div>
+          <div class="stat-lbl">Predictions</div>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat">
+          <div class="stat-num">&lt; 2s</div>
+          <div class="stat-lbl">Inference</div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="right-col">
+      <div class="specimen-panel">
+        <div class="panel-corners">
+          <span class="corner tl"></span><span class="corner tr"></span>
+          <span class="corner bl"></span><span class="corner br"></span>
+        </div>
+        <div class="specimen-img-wrap">
+          <img id="specimenImg" src="" alt="Specimen" style="display:none"/>
+          <div class="specimen-placeholder" id="specimenPlaceholder">
+            <div class="placeholder-leaf">🌿</div>
+            <p>Awaiting specimen…</p>
+          </div>
+        </div>
+        <div class="panel-meta">
+          <div class="meta-row">
+            <div class="meta-cell">
+              <div class="meta-label">SPECIMEN</div>
+              <div class="meta-val" id="metaSpecimen">—</div>
+            </div>
+            <div class="meta-cell">
+              <div class="meta-label">CHANNEL</div>
+              <div class="meta-val">RGB · 128×128</div>
+            </div>
+          </div>
+          <div class="meta-row">
+            <div class="meta-cell">
+              <div class="meta-label">MODEL</div>
+              <div class="meta-val">CNN</div>
+            </div>
+            <div class="meta-cell">
+              <div class="meta-label">STATUS</div>
+              <div class="meta-val ready" id="metaStatus">READY</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    const fileInput   = document.getElementById('fileInput');
+    const uploadBox   = document.getElementById('uploadBox');
+    const uploadDef   = document.getElementById('uploadDefault');
+    const uploadPrev  = document.getElementById('uploadPreview');
+    const browseLink  = document.getElementById('browseLink');
+    const analyzeBtn  = document.getElementById('analyzeBtn');
+    const resetBtn    = document.getElementById('resetBtn');
+    const fileName    = document.getElementById('fileName');
+    const fileSize    = document.getElementById('fileSize');
+    const thumbImg    = document.getElementById('thumbImg');
+    const specimenImg = document.getElementById('specimenImg');
+    const specimenPh  = document.getElementById('specimenPlaceholder');
+    const metaSpec    = document.getElementById('metaSpecimen');
+    const metaStatus  = document.getElementById('metaStatus');
+    const uploadForm  = document.getElementById('uploadForm');
+
+    browseLink.addEventListener('click', (e) => { e.stopPropagation(); fileInput.click(); });
+    uploadBox.addEventListener('click', () => { if (uploadDef.style.display !== 'none') fileInput.click(); });
+    uploadBox.addEventListener('dragover', e => { e.preventDefault(); uploadBox.classList.add('drag-over'); });
+    uploadBox.addEventListener('dragleave', () => uploadBox.classList.remove('drag-over'));
+    uploadBox.addEventListener('drop', e => {
+      e.preventDefault(); uploadBox.classList.remove('drag-over');
+      if (e.dataTransfer.files.length) { fileInput.files = e.dataTransfer.files; handleFile(e.dataTransfer.files[0]); }
+    });
+    fileInput.addEventListener('change', () => { if (fileInput.files.length) handleFile(fileInput.files[0]); });
+
+    function handleFile(file) {
+      const reader = new FileReader();
+      reader.onload = e => {
+        const src = e.target.result;
+        thumbImg.src = src; specimenImg.src = src;
+        specimenImg.style.display = 'block'; specimenPh.style.display = 'none';
+        fileName.textContent = file.name;
+        fileSize.textContent = (file.size/1024).toFixed(1) + ' KB · ready for analysis';
+        metaSpec.textContent = 'Loaded'; metaStatus.textContent = 'READY';
+        metaStatus.className = 'meta-val ready';
+        uploadDef.style.display = 'none'; uploadPrev.style.display = 'flex';
+        analyzeBtn.disabled = false; resetBtn.style.display = 'inline-block';
+      };
+      reader.readAsDataURL(file);
+    }
+
+    resetBtn.addEventListener('click', () => {
+      fileInput.value = ''; uploadDef.style.display = 'flex'; uploadPrev.style.display = 'none';
+      specimenImg.style.display = 'none'; specimenPh.style.display = 'flex';
+      analyzeBtn.disabled = true; resetBtn.style.display = 'none';
+      metaSpec.textContent = '—'; metaStatus.textContent = 'READY';
+    });
+
+    uploadForm.addEventListener('submit', () => {
+      document.getElementById('btnText').style.display = 'none';
+      document.getElementById('btnLoader').style.display = 'inline';
+      analyzeBtn.disabled = true; metaStatus.textContent = 'PROCESSING…';
+      metaStatus.className = 'meta-val processing';
+    });
+  </script>
+</body>
+</html>
